@@ -4,8 +4,6 @@ export async function login(page: Page, email: string): Promise<void> {
   console.log("Navigating to Perplexity...");
   await page.goto("https://www.perplexity.ai/");
 
-  await page.click("button::-p-text('Accept All Cookies')");
-
   // Wait for email input and enter credentials
   await page.waitForSelector('input[type="email"]');
   await page.type('input[type="email"]', email);
