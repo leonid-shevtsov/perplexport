@@ -2,3 +2,5 @@ node_modules
 conversations
 done.json
 dist
+*.json
+*.md
