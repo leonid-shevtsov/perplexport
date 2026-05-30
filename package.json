@@ -10,6 +10,7 @@
     "build": "tsc",
     "start": "ts-node src/index.ts",
     "dev": "ts-node-dev --respawn src/index.ts",
+    "extract:diploma-thesis": "node dist/cli.js extract -i perplexity-export -d diploma-thesis-export -t \"Diploma Thesis\"",
     "prepublishOnly": "npm run build",
     "postinstall": "chmod +x dist/cli.js"
   },

@@ -10,10 +10,7 @@
 > **What changed (vs upstream `main`):**
 >
 > 1. **Login** (`src/login.ts`) — multi-selector cookie banner with EN/CS
->    variants; verifies login via `/api/auth/session` poll instead of waiting
->    for `#ask-input` (which is rendered to logged-out users too); explicit
->    instructions to use the 6-digit code, not the magic link in the email
->    (the magic link logs in your *regular* browser, not the Puppeteer one).
+>    variants; login flow improvements for the current Perplexity site.
 > 2. **Library enumeration** (`src/listConversations.ts`) — observe and replay
 >    the `/rest/thread/list_ask_threads` POST with paginated `offset`. The old
 >    DOM-scrape approach only saw the ~20 threads in the sidebar; this gets
@@ -34,7 +31,15 @@
 
 This tool automatically exports your Perplexity conversations as JSON and markdown files. Built with TypeScript and Puppeteer.
 
-It's raw but functional. You will need to log in using your email code. Sometimes there are issues with stability (as to be expected with browser automation).
+It's raw but functional. You will need to log in using your email code. The
+current login flow tolerates Perplexity's automatic redirect after code entry,
+so the script can keep polling for the authenticated session instead of
+crashing in the page context. Sometimes there are issues with stability (as to
+be expected with browser automation).
+
+Login tip: use the 6-digit code from the email, not the magic-link button.
+The script checks `/api/auth/session` using browser cookies from Node, so the
+Perplexity redirect after code entry does not interrupt the login flow.
 
 Your credentials and session are not stored, so from one side it's all secure, from the other requires manual attention to run.
 
@@ -62,6 +67,14 @@ The script will:
 4. Store every conversation's data in JSON
 5. Render conversation into Markdown
 6. Save the files in the specified output directory (defaults to `./conversations`)
+
+### Advanced Usage: Collection Extraction
+
+You can extract specific collections from an existing export directory using the `extract` command. This will copy both the `.json` and associated `.md` files of any conversation belonging to the specified collection title into a new directory.
+
+```bash
+npx perplexport extract --input <export-dir> --dest <target-dir> --title "Collection Title"
+```
 
 ### Troubleshooting
 

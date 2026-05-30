@@ -4,6 +4,7 @@ const COOKIE_BANNER_SELECTORS = [
   "button::-p-text('Accept All Cookies')",
   "button::-p-text('Accept All')",
   "button::-p-text('Accept all')",
+  "button::-p-text('Allow all')",
   "button::-p-text('Accept')",
   "button::-p-text('I agree')",
   // Czech variants — Perplexity localizes the banner per region
@@ -20,6 +21,34 @@ const CONTINUE_BUTTON_SELECTORS = [
 ];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Run the session check from Node so Perplexity redirects do not destroy the
+// polling context right after the user submits the 6-digit code.
+async function getSessionUserEmail(page: Page): Promise<string | null> {
+  try {
+    const cookies = await page.cookies("https://www.perplexity.ai/");
+    if (cookies.length === 0) {
+      return null;
+    }
+
+    const cookieHeader = cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ");
+    const response = await fetch("https://www.perplexity.ai/api/auth/session", {
+      headers: {
+        Accept: "application/json",
+        Cookie: cookieHeader,
+      },
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const session = (await response.json()) as { user?: { email?: string } } | null;
+    return session?.user?.email ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export async function login(page: Page, email: string): Promise<void> {
   console.log("Navigating to Perplexity...");
@@ -78,20 +107,8 @@ export async function login(page: Page, email: string): Promise<void> {
   const timeoutMs = 5 * 60 * 1000;
   let userEmail: string | null = null;
   while (Date.now() - start < timeoutMs) {
-    const session = await page.evaluate(async () => {
-      try {
-        const r = await fetch("/api/auth/session", {
-          credentials: "include",
-          headers: { Accept: "application/json" },
-        });
-        if (!r.ok) return null;
-        return (await r.json()) as { user?: { email?: string } } | null;
-      } catch {
-        return null;
-      }
-    });
-    if (session && session.user && session.user.email) {
-      userEmail = session.user.email;
+    userEmail = await getSessionUserEmail(page);
+    if (userEmail) {
       break;
     }
     await sleep(5000);
