@@ -21,11 +21,12 @@ function progress(
   skipped: number,
   errors: number,
   row: number,
-  totalRows: number
+  totalRows: number,
+  lastUuid: string
 ): void {
   const pct = totalRows > 0 ? ((row / totalRows) * 100).toFixed(1) : "?";
   process.stdout.write(
-    `\r  Progress: ${downloaded} downloaded, ${skipped} skipped, ${errors} errors | Row ${row}/${totalRows} (${pct}%)   `
+    `\r  ${downloaded} downloaded, ${skipped} skipped, ${errors} errors | conversation ${row}/${totalRows} (${pct}%) | last: ${lastUuid || "—"}   `
   );
 }
 
@@ -150,7 +151,7 @@ export default async function exportLibrary(options: ExportLibraryOptions) {
       if (!targetUrl) {
         skipped++;
         processedIndex++;
-        progress(downloaded, skipped, errors, processedIndex, totalRows);
+        progress(downloaded, skipped, errors, processedIndex, totalRows, "");
         continue;
       }
 
@@ -170,7 +171,7 @@ export default async function exportLibrary(options: ExportLibraryOptions) {
         if (doneFile.processedUrls.includes(url)) {
           skipped++;
           processedIndex++;
-          progress(downloaded, skipped, errors, processedIndex, totalRows);
+          progress(downloaded, skipped, errors, processedIndex, totalRows, "");
           continue;
         }
 
@@ -202,17 +203,12 @@ export default async function exportLibrary(options: ExportLibraryOptions) {
           await saveDoneFile(doneFile, options.doneFilePath);
 
           downloaded++;
-          // New line for downloads so they're visible in history
-          process.stdout.write(
-            `\r  [${downloaded}] ${uuid} (row ${processedIndex + 1}/${totalRows})                    \n`
-          );
+          progress(downloaded, skipped, errors, processedIndex + 1, totalRows, uuid);
 
           await newTab.close();
         } catch (error) {
           errors++;
-          process.stdout.write(
-            `\r  ERROR row ${processedIndex + 1}: ${(error as Error).message.slice(0, 80)}                    \n`
-          );
+          progress(downloaded, skipped, errors, processedIndex + 1, totalRows, `ERROR: ${(error as Error).message.slice(0, 40)}`);
           // Close any extra tabs
           const pages = await browser.pages();
           if (pages.length > 1) {
@@ -224,7 +220,7 @@ export default async function exportLibrary(options: ExportLibraryOptions) {
       }
 
       processedIndex++;
-      progress(downloaded, skipped, errors, processedIndex, totalRows);
+      progress(downloaded, skipped, errors, processedIndex, totalRows, "");
     }
 
     console.log(
