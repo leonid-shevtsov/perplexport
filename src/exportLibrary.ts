@@ -6,11 +6,7 @@ import { ConversationSaver } from "./ConversationSaver";
 import { login } from "./login";
 import renderConversation from "./renderConversation";
 import { loadDoneFile, saveDoneFile, sleep } from "./utils";
-import {
-  getContainerCenter,
-  getRowCount,
-  scrollToLoadMore,
-} from "./listConversations";
+import { getContainerCenter, getRowCount } from "./listConversations";
 
 export interface ExportLibraryOptions {
   outputDir: string;
@@ -19,6 +15,19 @@ export interface ExportLibraryOptions {
 }
 
 const ROW_SELECTOR = 'div[class*="group/data-table-row"]';
+
+function progress(
+  downloaded: number,
+  skipped: number,
+  errors: number,
+  row: number,
+  totalRows: number
+): void {
+  const pct = totalRows > 0 ? ((row / totalRows) * 100).toFixed(1) : "?";
+  process.stdout.write(
+    `\r  Progress: ${downloaded} downloaded, ${skipped} skipped, ${errors} errors | Row ${row}/${totalRows} (${pct}%)   `
+  );
+}
 
 async function scrollToRow(
   page: Page,
@@ -59,7 +68,7 @@ export default async function exportLibrary(options: ExportLibraryOptions) {
 
   const browser: Browser = await puppeteer.launch({
     headless: false,
-    protocolTimeout: 60000,
+    protocolTimeout: 120000,
   });
 
   try {
@@ -86,7 +95,7 @@ export default async function exportLibrary(options: ExportLibraryOptions) {
     let errors = 0;
 
     console.log(`  Initial rows visible: ${totalRows}`);
-    console.log("  Starting incremental download (new tab mode)...\n");
+    console.log("  Starting download...\n");
 
     while (true) {
       // Scroll to load enough rows for current index
@@ -94,7 +103,6 @@ export default async function exportLibrary(options: ExportLibraryOptions) {
       totalRows = await getRowCount(page);
 
       if (processedIndex >= totalRows) {
-        console.log(`  Reached end of list at row ${totalRows}`);
         break;
       }
 
@@ -111,22 +119,19 @@ export default async function exportLibrary(options: ExportLibraryOptions) {
       );
       await sleep(300);
 
-      // Get URL by simulating ctrl+click (open in new tab) or
-      // better: intercept the navigation target from the click
-      // We'll use a trick: add a one-time popstate/pushstate listener
+      // Intercept pushState to get the target URL without actually navigating
       const targetUrl = await page.evaluate(
         (sel: string, idx: number) => {
           return new Promise<string>((resolve) => {
             const origPush = history.pushState;
             history.pushState = function (...args: any[]) {
               history.pushState = origPush;
-              resolve(args[2] as string || "");
+              resolve((args[2] as string) || "");
             };
             const rows = document.querySelectorAll(sel);
             if (idx < rows.length) {
               (rows[idx] as HTMLElement).click();
             }
-            // If nothing happens within 100ms, resolve with empty
             setTimeout(() => {
               history.pushState = origPush;
               resolve("");
@@ -137,7 +142,7 @@ export default async function exportLibrary(options: ExportLibraryOptions) {
         processedIndex
       );
 
-      // Restore the library URL in history (undo the SPA navigation)
+      // Restore the library URL (undo SPA navigation)
       await page.evaluate(() => {
         history.replaceState(null, "", "/library");
       });
@@ -145,25 +150,31 @@ export default async function exportLibrary(options: ExportLibraryOptions) {
       if (!targetUrl) {
         skipped++;
         processedIndex++;
+        progress(downloaded, skipped, errors, processedIndex, totalRows);
         continue;
       }
 
+      // Match both /search/ and /computer/tasks/ URLs
       const searchMatch = targetUrl.match(/\/search\/([a-f0-9-]+)/);
+      const computerMatch = targetUrl.match(/\/computer\/tasks\/([a-f0-9-]+)/);
+      const uuid = searchMatch?.[1] || computerMatch?.[1];
+      const urlPrefix = searchMatch
+        ? "https://www.perplexity.ai/search/"
+        : computerMatch
+        ? "https://www.perplexity.ai/computer/tasks/"
+        : null;
 
-      if (searchMatch) {
-        const uuid = searchMatch[1];
-        const url = `https://www.perplexity.ai/search/${uuid}`;
+      if (uuid && urlPrefix) {
+        const url = `${urlPrefix}${uuid}`;
 
         if (doneFile.processedUrls.includes(url)) {
           skipped++;
-          if (skipped % 20 === 0) {
-            console.log(`  Skipping... (${skipped} already done, at row ${processedIndex + 1}/${totalRows})`);
-          }
           processedIndex++;
+          progress(downloaded, skipped, errors, processedIndex, totalRows);
           continue;
         }
 
-        // Open in new tab, capture thread data, close tab
+        // Open in a new tab, capture thread data, close tab
         try {
           const newTab = await browser.newPage();
           const tabSaver = new ConversationSaver(newTab);
@@ -191,37 +202,36 @@ export default async function exportLibrary(options: ExportLibraryOptions) {
           await saveDoneFile(doneFile, options.doneFilePath);
 
           downloaded++;
-          console.log(
-            `  [${downloaded}] Downloaded: ${uuid} (row ${processedIndex + 1}/${totalRows})`
+          // New line for downloads so they're visible in history
+          process.stdout.write(
+            `\r  [${downloaded}] ${uuid} (row ${processedIndex + 1}/${totalRows})                    \n`
           );
 
-          // Close the tab
           await newTab.close();
         } catch (error) {
           errors++;
-          console.error(
-            `  Error at row ${processedIndex + 1}: ${(error as Error).message}`
+          process.stdout.write(
+            `\r  ERROR row ${processedIndex + 1}: ${(error as Error).message.slice(0, 80)}                    \n`
           );
-          // Try to close any extra tabs
+          // Close any extra tabs
           const pages = await browser.pages();
           if (pages.length > 1) {
             await pages[pages.length - 1].close();
           }
         }
-      } else if (targetUrl.includes("/computer/tasks/")) {
-        skipped++;
       } else {
         skipped++;
       }
 
       processedIndex++;
+      progress(downloaded, skipped, errors, processedIndex, totalRows);
     }
 
     console.log(
-      `\nDone! Downloaded: ${downloaded}, Skipped: ${skipped}, Errors: ${errors}, Total rows: ${totalRows}`
+      `\n\nDone! Downloaded: ${downloaded}, Skipped: ${skipped}, Errors: ${errors}, Total rows: ${totalRows}`
     );
   } catch (error) {
-    console.error("An error occurred:", error);
+    console.error("\nFatal error:", error);
   } finally {
     await browser.close();
   }
