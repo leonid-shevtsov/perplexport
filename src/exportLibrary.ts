@@ -12,6 +12,7 @@ export interface ExportLibraryOptions {
   outputDir: string;
   doneFilePath: string;
   email: string;
+  chromePath?: string;
 }
 
 const ROW_SELECTOR = 'div[class*="group/data-table-row"]';
@@ -70,6 +71,7 @@ export default async function exportLibrary(options: ExportLibraryOptions) {
   const browser: Browser = await puppeteer.launch({
     headless: false,
     protocolTimeout: 120000,
+    ...(options.chromePath ? { executablePath: options.chromePath } : {}),
   });
 
   try {
