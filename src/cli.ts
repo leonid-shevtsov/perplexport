@@ -15,6 +15,10 @@ program
     "Done file location (tracks which URLs have been downloaded before)",
     "done.json"
   )
+  .option(
+    "-c, --chrome <path>",
+    "Path to Chrome/Chromium executable (or set CHROME_PATH env var)"
+  )
   .requiredOption("-e, --email <email>", "Perplexity email")
   .parse();
 
@@ -25,6 +29,7 @@ async function main(): Promise<void> {
     outputDir: options.output,
     doneFilePath: options.doneFile,
     email: options.email,
+    chromePath: options.chrome || process.env.CHROME_PATH,
   });
 }
 

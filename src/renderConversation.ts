@@ -10,7 +10,7 @@ export default function renderConversation(
 ): string {
   const { entries } = conversation;
 
-  if (entries.length === 0) {
+  if (!entries || entries.length === 0) {
     return "";
   }
 
@@ -27,27 +27,32 @@ export default function renderConversation(
       items.push("* * *");
     }
 
-    const queryLines = entry.query_str.split("\n");
+    const queryStr = entry.query_str || "";
+    const queryLines = queryStr.split("\n");
 
     // important to get proper folding
-    items.push(`# ${queryLines[0]}`);
+    items.push(`# ${queryLines[0] || "Untitled"}`);
 
     // convenient to read in a callout
-    items.push(`>[!important] ${entry.query_str.split("\n").join("\n> ")}`);
+    if (queryStr) {
+      items.push(`>[!important] ${queryStr.split("\n").join("\n> ")}`);
+    }
 
-    const answerBlock = entry.blocks.find(
+    const blocks = entry.blocks || [];
+
+    const answerBlock = blocks.find(
       (block) => block.intended_usage === "ask_text"
     )?.markdown_block;
 
-    const sourcesBlock = entry.blocks.find(
+    const sourcesBlock = blocks.find(
       (block) => block.intended_usage === "sources_answer_mode"
     )?.sources_mode_block;
 
-    const imagesBlock = entry.blocks.find(
+    const imagesBlock = blocks.find(
       (block) => block.intended_usage === "image_answer_mode"
     )?.image_mode_block;
 
-    const videoBlock = entry.blocks.find(
+    const videoBlock = blocks.find(
       (block) => block.intended_usage === "video_answer_mode"
     )?.video_mode_block;
 
@@ -82,6 +87,8 @@ function cleanupAnswer(answer: string, entryIndex: number): string {
 }
 
 function renderSources(sources: SourcesModeBlock, entryIndex: number): string {
+  if (!sources.rows || sources.rows.length === 0) return "";
+
   let sourcesText = `## ${sources.rows.length} Sources\n\n`;
   sources.rows.forEach((row) => {
     if (row.web_result.url.startsWith("http")) {
