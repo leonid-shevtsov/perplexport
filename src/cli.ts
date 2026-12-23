@@ -15,16 +15,35 @@ program
     "Done file location (tracks which URLs have been downloaded before)",
     "done.json"
   )
+  .option(
+    "-s, --sort-order <order>",
+    "Sort order: 'newest' or 'oldest'",
+    "newest"
+  )
   .requiredOption("-e, --email <email>", "Perplexity email")
   .parse();
 
 const options = program.opts();
 
 async function main(): Promise<void> {
+  // Normalize and validate sort order
+  let sortOrder = options.sortOrder;
+  if (sortOrder === "o" || sortOrder === "old") {
+    sortOrder = "oldest";
+  } else if (sortOrder === "n" || sortOrder === "new") {
+    sortOrder = "newest";
+  }
+
+  if (sortOrder !== "newest" && sortOrder !== "oldest") {
+    console.error("Error: Sort order must be 'newest' or 'oldest'");
+    process.exit(1);
+  }
+
   await exportLibrary({
     outputDir: options.output,
     doneFilePath: options.doneFile,
     email: options.email,
+    sortOrder: sortOrder,
   });
 }
 

@@ -12,6 +12,7 @@ export interface ExportLibraryOptions {
   outputDir: string;
   doneFilePath: string;
   email: string;
+  sortOrder?: 'newest' | 'oldest';
 }
 
 export default async function exportLibrary(options: ExportLibraryOptions) {
@@ -35,7 +36,7 @@ export default async function exportLibrary(options: ExportLibraryOptions) {
     const page = await browser.newPage();
 
     await login(page, options.email);
-    const conversations = await getConversations(page, doneFile);
+    const conversations = await getConversations(page, doneFile, options.sortOrder || 'newest');
 
     console.log(`Found ${conversations.length} new conversations to process`);
 

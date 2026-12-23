@@ -1,4 +1,1 @@
-node_modules
-conversations
-done.json
-dist
+.DS_Store
